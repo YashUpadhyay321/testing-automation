@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.local
+.npm-cache
+
+# Server runtime files
+server/database/*.sqlite
+server/database/*.db
+server/screenshots/*
+!server/screenshots/.gitkeep
+!server/database/.gitkeep
+
