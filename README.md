@@ -1,3 +1,4 @@
+
 # WebTestPro
 
 Beginner-friendly, open-source website testing tool (BrowserStack-like) built with:
@@ -55,3 +56,5 @@ npm run dev
 
 > Step 2 will implement real Playwright runs + screenshots.
 
+=======
+# testing-tool
