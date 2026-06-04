@@ -7,3 +7,186 @@ body,
 #root {
   height: 100%;
 }
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+@layer components {
+  .wtp-card {
+    @apply rounded-2xl border border-slate-200/70 bg-white shadow-sm;
+    @apply shadow-[0_1px_0_rgba(15,23,42,0.04),0_8px_24px_rgba(15,23,42,0.06)];
+  }
+
+  .wtp-card-soft {
+    @apply rounded-2xl border border-slate-200/70 bg-gradient-to-b from-white to-slate-50 shadow-sm;
+  }
+
+  .wtp-input {
+    @apply mt-1 w-full rounded-lg border px-3 py-2 outline-none transition;
+    @apply border-slate-200 bg-white focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100;
+  }
+
+  .wtp-btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition;
+    @apply disabled:opacity-60;
+  }
+
+  .wtp-btn-primary {
+    @apply wtp-btn text-white shadow-sm;
+    @apply bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500;
+    @apply ring-1 ring-inset ring-white/10;
+  }
+
+  .wtp-btn-ghost {
+    @apply wtp-btn border bg-white hover:bg-slate-50;
+    @apply border-slate-200/80;
+  }
+
+  .wtp-badge {
+    @apply inline-flex items-center rounded-full px-3 py-1 text-xs font-medium;
+  }
+
+  .wtp-badge-muted {
+    @apply wtp-badge bg-slate-100 text-slate-700;
+  }
+
+  .wtp-badge-success {
+    @apply wtp-badge bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200;
+  }
+
+  .wtp-badge-warning {
+    @apply wtp-badge bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200;
+  }
+
+  .wtp-badge-danger {
+    @apply wtp-badge bg-rose-50 text-rose-800 ring-1 ring-inset ring-rose-200;
+  }
+
+  .wtp-link {
+    @apply text-sm font-medium text-indigo-700 underline decoration-indigo-200 underline-offset-4 hover:text-indigo-800;
+  }
+
+  .wtp-kpi {
+    @apply wtp-card-soft p-4;
+  }
+}
+
+@layer utilities {
+  .wtp-page-bg {
+    @apply bg-[radial-gradient(55%_40%_at_10%_0%,rgba(99,102,241,0.10)_0%,rgba(255,255,255,0)_62%),radial-gradient(55%_40%_at_90%_10%,rgba(139,92,246,0.08)_0%,rgba(255,255,255,0)_55%)];
+  }
+
+  .wtp-muted {
+    @apply text-slate-600;
+  }
+}
+
+@media (min-width: 1024px) {
+  .login-shell {
+    flex-direction: row !important;
+    min-height: calc(100vh - 72px) !important;
+  }
+
+  .login-brand {
+    width: 300px !important;
+    min-width: 300px !important;
+    flex: 0 0 300px !important;
+    padding: 20px 22px !important;
+  }
+
+  .login-brand-title {
+    font-size: 34px !important;
+  }
+
+  .login-brand-subtitle {
+    font-size: 14px !important;
+  }
+
+  .login-brand-copy {
+    font-size: 12px !important;
+  }
+
+  .login-main {
+    align-items: center !important;
+    padding: 20px 24px 18px !important;
+  }
+
+  .login-main-inner {
+    max-width: 620px !important;
+    margin: 0 auto !important;
+  }
+
+  .login-title {
+    font-size: 34px !important;
+  }
+
+  .login-subtitle {
+    font-size: 15px !important;
+    margin-top: 10px !important;
+  }
+
+  .login-form {
+    margin-top: 22px !important;
+  }
+
+  .login-grid {
+    gap: 14px !important;
+  }
+
+  .login-row {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  .login-button {
+    margin-top: 2px !important;
+    height: 48px !important;
+    font-size: 15px !important;
+  }
+
+  .login-line {
+    position: absolute !important;
+    top: 76px !important;
+    left: -110px !important;
+    width: 260px !important;
+    height: 3px !important;
+    border-radius: 9999px !important;
+    background: linear-gradient(90deg, rgba(124,58,237,0) 0%, rgba(124,58,237,0.22) 22%, rgba(167,139,250,0.95) 50%, rgba(124,58,237,0.22) 78%, rgba(124,58,237,0) 100%) !important;
+    filter: blur(0.2px);
+    opacity: 0.75 !important;
+    transform: rotate(-12deg) translateX(0) !important;
+    animation: loginLineSweep 7s linear infinite !important;
+    pointer-events: none !important;
+    z-index: 0 !important;
+  }
+
+  .login-line::before {
+    content: "" !important;
+    position: absolute !important;
+    inset: -10px -30px !important;
+    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.15) 50%, transparent 100%) !important;
+    opacity: 0.55 !important;
+    transform: translateX(-40%) !important;
+    animation: loginLineGlow 3.4s ease-in-out infinite !important;
+  }
+
+  @keyframes loginLineSweep {
+    0% {
+      transform: rotate(-12deg) translateX(-24px);
+    }
+    100% {
+      transform: rotate(-12deg) translateX(140px);
+    }
+  }
+
+  @keyframes loginLineGlow {
+    0%, 100% {
+      opacity: 0.3;
+    }
+    50% {
+      opacity: 0.8;
+    }
+  }
+}

@@ -52,9 +52,15 @@ npm run dev
 ## Step 1 API
 
 - `GET /api/health` → `{ ok: true }`
-- `POST /api/test/start` body: `{ "url": "https://example.com" }` → returns a queued test run id
+- `POST /api/test/start` body: `{ "url": "https://example.com" }` → runs Chromium screenshots for mobile/tablet/desktop
 
-> Step 2 will implement real Playwright runs + screenshots.
+## Playwright (required for Step 2)
+
+Install the browsers once:
+```bash
+cd server
+npx playwright install chromium firefox webkit
+```
 
 =======
 # testing-tool

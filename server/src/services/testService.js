@@ -1,38 +1,86 @@
-const path = require("path");
 const { v4: uuidv4 } = require("uuid");
-const { db } = require("../database/db");
+const { runResponsiveScreenshots } = require("./testing/responsiveRunner");
+const TestRun = require("../models/TestRun");
 
-// NOTE (Step 1):
-// Placeholder that only records "queued" runs.
-// Step 2 will implement Playwright execution + screenshots.
-async function createTestRun({ url }) {
+function defaultNameFromUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.hostname;
+  } catch {
+    return "Website test";
+  }
+}
+
+async function createTestRun({ name, url, options }) {
   const id = uuidv4();
   const createdAt = new Date().toISOString();
+  const finalName = name && name.length ? name : defaultNameFromUrl(url);
 
-  await db().run(
-    `
-    INSERT INTO test_runs (id, url, status, created_at)
-    VALUES (?, ?, ?, ?)
-  `,
-    [id, url, "queued", createdAt]
-  );
-
-  const screenshotsBaseUrl = "/screenshots";
-  const screenshotsDir = process.env.SCREENSHOTS_DIR || "./screenshots";
-
-  return {
-    id,
+  await TestRun.create({
+    _id: id,
+    name: finalName,
     url,
     status: "queued",
-    createdAt,
-    // For now, empty. Step 2 returns real screenshot paths.
-    results: [],
-    screenshots: {
-      dir: path.resolve(screenshotsDir),
-      publicBaseUrl: screenshotsBaseUrl,
-    },
-  };
+    createdAt: new Date(createdAt),
+  });
+
+  // Step 2: execute responsive screenshots (Chromium only for now)
+  await TestRun.updateOne({ _id: id }, { $set: { status: "running" } });
+
+  try {
+    const { screenshots, consoleErrors, networkIssues, resolvedOptions } =
+      await runResponsiveScreenshots({
+      testRunId: id,
+      url,
+      options,
+    });
+
+    const finishedAt = new Date().toISOString();
+    await TestRun.updateOne(
+      { _id: id },
+      {
+        $set: {
+          status: "completed",
+          finishedAt: new Date(finishedAt),
+          options: resolvedOptions,
+        },
+      }
+    );
+
+    return {
+      id,
+      name: finalName,
+      url,
+      status: "completed",
+      createdAt,
+      finishedAt,
+      options: resolvedOptions,
+      screenshots,
+      consoleErrors,
+      networkIssues,
+    };
+  } catch (err) {
+    const finishedAt = new Date().toISOString();
+    const errorMessage = err?.message || "Test failed";
+    await TestRun.updateOne(
+      { _id: id },
+      { $set: { status: "failed", finishedAt: new Date(finishedAt), errorMessage } }
+    );
+
+    return {
+      id,
+      name: finalName,
+      url,
+      status: "failed",
+      createdAt,
+      finishedAt,
+      options: options || null,
+      screenshots: [],
+      consoleErrors: [],
+      networkIssues: [],
+      error: errorMessage,
+    };
+  }
 }
 
 module.exports = { createTestRun };
-

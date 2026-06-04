@@ -5,8 +5,10 @@ const morgan = require("morgan");
 const path = require("path");
 const fs = require("fs");
 
-const { initDatabase } = require("./database/db");
+const { connectMongo } = require("./database/mongo");
 const testRoutes = require("./routes/testRoutes");
+const auditRoutes = require("./routes/auditRoutes");
+const designRoutes = require("./routes/designRoutes");
 
 dotenv.config();
 
@@ -15,7 +17,7 @@ function ensureDir(p) {
 }
 
 async function createApp() {
-  await initDatabase();
+  await connectMongo();
 
   const app = express();
 
@@ -41,17 +43,31 @@ async function createApp() {
   });
 
   app.use("/api/test", testRoutes);
+  app.use("/api/audit", auditRoutes);
+  app.use("/api/design", designRoutes);
 
   // Basic error handler
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     // eslint-disable-next-line no-console
     console.error(err);
-    res.status(500).json({ message: "Internal server error" });
+
+    const statusRaw = err?.statusCode ?? err?.status ?? 500;
+    const status = Number.isFinite(Number(statusRaw)) ? Number(statusRaw) : 500;
+
+    const fallback = "Internal server error";
+    const isProd = String(process.env.NODE_ENV || "").toLowerCase() === "production";
+    const messageFromErr =
+      typeof err === "string"
+        ? err
+        : err?.publicMessage || (err?.message ? err.message : err?.error ? String(err.error) : "");
+
+    const message = isProd ? fallback : messageFromErr || fallback;
+
+    res.status(status).json({ message });
   });
 
   return app;
 }
 
 module.exports = { createApp };
-
