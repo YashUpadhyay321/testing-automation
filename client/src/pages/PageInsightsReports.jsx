@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Loader from "../components/Loader";
@@ -85,6 +85,8 @@ function scoreTone(score01) {
 }
 
 export default function PageInsightsReports() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -117,6 +119,34 @@ export default function PageInsightsReports() {
   }, []);
 
   useEffect(() => {
+    const openId = searchParams.get("open");
+    if (!openId) return undefined;
+
+    let alive = true;
+    (async () => {
+      try {
+        setModal({ open: true, loading: true, error: "", data: null });
+        const full = await getAuditSuite(openId);
+        if (!alive) return;
+        setModal({ open: true, loading: false, error: "", data: full });
+        setTab("performance");
+      } catch (e) {
+        if (!alive) return;
+        setModal({
+          open: true,
+          loading: false,
+          error: e?.response?.data?.message || "Failed to load report",
+          data: null,
+        });
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [searchParams]);
+
+  useEffect(() => {
     if (!modal.open) return undefined;
 
     const { body, documentElement } = document;
@@ -144,12 +174,15 @@ export default function PageInsightsReports() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col items-start gap-2">
+          <button type="button" onClick={() => navigate(-1)} className="wtp-btn-ghost px-3 py-2 text-sm">
+            ← Back
+          </button>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">Page Insights reports</h2>
           <p className="mt-1 text-sm text-slate-600">Saved full reports (Performance + SEO + Accessibility).</p>
         </div>
-        <Link className="wtp-btn-primary" to="/page-insights">
+        <Link className="wtp-btn-primary w-full sm:w-auto" to="/page-insights">
           Run new audit
         </Link>
       </div>
@@ -238,49 +271,80 @@ export default function PageInsightsReports() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {filtered.length ? (
           filtered.map((r) => (
-            <div key={r.id} className="wtp-card p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="inline-flex rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 ring-1 ring-inset ring-indigo-200">
-                    Full report
+            <div key={r.id} className="wtp-card overflow-hidden p-4 sm:p-5">
+              <div className="relative overflow-hidden rounded-2xl border border-indigo-100/80 bg-gradient-to-br from-white via-white to-indigo-50/50 p-4 shadow-[0_10px_30px_rgba(99,102,241,0.06)] sm:p-5">
+                <div className="pointer-events-none absolute -right-10 -top-10 h-24 w-24 rounded-full bg-indigo-100/70 blur-3xl" />
+                <div className="pointer-events-none absolute -left-10 bottom-0 h-20 w-20 rounded-full bg-sky-100/60 blur-3xl" />
+
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 ring-1 ring-inset ring-indigo-200">
+                      <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                      Full report
+                    </div>
+                    <div className="mt-3 truncate text-base font-semibold tracking-tight text-slate-900 sm:text-lg">
+                      {r.name || hostOf(r.url)}
+                    </div>
+                    <div className="mt-1 truncate text-xs text-slate-600">{r.url}</div>
+                    <div className="mt-1 text-xs text-slate-500">{formatWhen(r.createdAt)}</div>
                   </div>
-                  <div className="mt-2 truncate text-sm font-semibold text-slate-900">{r.name || hostOf(r.url)}</div>
-                  <div className="mt-1 truncate text-xs text-slate-600">{r.url}</div>
-                  <div className="mt-1 text-xs text-slate-500">{formatWhen(r.createdAt)}</div>
+
+                  <div
+                    className={[
+                      "shrink-0 self-start rounded-2xl border px-4 py-3 text-center shadow-sm",
+                      scoreTone(r.summary?.averageScore).panel,
+                    ].join(" ")}
+                  >
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Avg</div>
+                    <div className={["mt-1 text-3xl font-semibold leading-none", scoreTone(r.summary?.averageScore).value].join(" ")}>
+                      {typeof r.summary?.averageScore === "number" ? scorePct(r.summary.averageScore) : "-"}
+                    </div>
+                    <div className="mt-2 flex items-center justify-center gap-1.5">
+                      <span className={`h-2 w-2 rounded-full ${scoreTone(r.summary?.averageScore).accent}`} />
+                      <span className="text-[11px] font-medium text-slate-500">overall score</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="shrink-0 rounded-xl bg-slate-50 px-3 py-2 text-center ring-1 ring-inset ring-slate-200">
-                  <div className="text-xs font-semibold text-slate-500">Avg</div>
-                  <div className="mt-1 text-lg font-bold text-slate-900">
-                    {typeof r.summary?.averageScore === "number" ? scorePct(r.summary.averageScore) : "-"}
-                  </div>
+
+                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                  {[
+                    { label: "Perf", value: r.summary?.scores?.performance },
+                    { label: "SEO", value: r.summary?.scores?.seo },
+                    { label: "A11y", value: r.summary?.scores?.accessibility },
+                  ].map((metric) => {
+                    const tone = scoreTone(metric.value);
+                    const pct = typeof metric.value === "number" ? scorePct(metric.value) : null;
+                    return (
+                      <div
+                        key={metric.label}
+                        className={[
+                          "rounded-2xl border p-3 shadow-sm transition",
+                          tone.panel,
+                        ].join(" ")}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{metric.label}</div>
+                          <span className={`h-2.5 w-2.5 rounded-full ${tone.accent}`} />
+                        </div>
+                        <div className={["mt-2 text-2xl font-semibold leading-none", tone.value].join(" ")}>
+                          {pct ?? "-"}
+                        </div>
+                        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/70 ring-1 ring-inset ring-slate-200/60">
+                          <div
+                            className={`h-full rounded-full ${tone.accent}`}
+                            style={{ width: pct == null ? "0%" : `${Math.min(100, Math.max(0, pct))}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                <div className="rounded-xl border bg-white p-3">
-                  <div className="text-xs font-semibold text-slate-500">Perf</div>
-                  <div className="mt-1 text-lg font-semibold text-slate-900">
-                    {typeof r.summary?.scores?.performance === "number" ? scorePct(r.summary.scores.performance) : "-"}
-                  </div>
-                </div>
-                <div className="rounded-xl border bg-white p-3">
-                  <div className="text-xs font-semibold text-slate-500">SEO</div>
-                  <div className="mt-1 text-lg font-semibold text-slate-900">
-                    {typeof r.summary?.scores?.seo === "number" ? scorePct(r.summary.scores.seo) : "-"}
-                  </div>
-                </div>
-                <div className="rounded-xl border bg-white p-3">
-                  <div className="text-xs font-semibold text-slate-500">A11y</div>
-                  <div className="mt-1 text-lg font-semibold text-slate-900">
-                    {typeof r.summary?.scores?.accessibility === "number" ? scorePct(r.summary.scores.accessibility) : "-"}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center gap-2">
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
                 <button
                   type="button"
-                  className="wtp-btn-primary px-3 py-2"
+                  className="wtp-btn-primary w-full px-3 py-2 sm:w-auto"
                   onClick={async () => {
                     setModal({ open: true, loading: true, error: "", data: null });
                     try {
@@ -301,7 +365,7 @@ export default function PageInsightsReports() {
                 </button>
                 <button
                   type="button"
-                  className="rounded-xl border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="w-full rounded-xl border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                   disabled={deletingId === r.id}
                   onClick={async () => {
                     const label = r.name || hostOf(r.url);

@@ -1,6 +1,8 @@
 const { v4: uuidv4 } = require("uuid");
 const { runResponsiveScreenshots } = require("./testing/responsiveRunner");
 const TestRun = require("../models/TestRun");
+const { isMongoConnected } = require("../database/mongo");
+const { upsertLocalRun } = require("../storage/localTestStore");
 
 function defaultNameFromUrl(url) {
   try {
@@ -15,17 +17,61 @@ async function createTestRun({ name, url, options }) {
   const id = uuidv4();
   const createdAt = new Date().toISOString();
   const finalName = name && name.length ? name : defaultNameFromUrl(url);
+  const useMongo = isMongoConnected();
 
-  await TestRun.create({
-    _id: id,
-    name: finalName,
-    url,
-    status: "queued",
-    createdAt: new Date(createdAt),
-  });
+  if (useMongo) {
+    await TestRun.create({
+      _id: id,
+      name: finalName,
+      url,
+      status: "queued",
+      createdAt: new Date(createdAt),
+    });
+  } else {
+    await upsertLocalRun({
+      id,
+      name: finalName,
+      url,
+      status: "queued",
+      createdAt,
+      screenshots: [],
+      consoleErrors: [],
+      networkIssues: [],
+    });
+  }
 
   // Step 2: execute responsive screenshots (Chromium only for now)
-  await TestRun.updateOne({ _id: id }, { $set: { status: "running" } });
+  if (useMongo) {
+    await TestRun.updateOne({ _id: id }, { $set: { status: "running" } });
+  } else {
+    await upsertLocalRun({
+      id,
+      name: finalName,
+      url,
+      status: "running",
+      createdAt,
+      screenshots: [],
+      consoleErrors: [],
+      networkIssues: [],
+    });
+  }
+
+  const markRunning = async () => {
+    if (useMongo) {
+      await TestRun.updateOne({ _id: id }, { $set: { status: "running" } });
+    } else {
+      await upsertLocalRun({
+        id,
+        name: finalName,
+        url,
+        status: "running",
+        createdAt,
+        screenshots: [],
+        consoleErrors: [],
+        networkIssues: [],
+      });
+    }
+  };
 
   try {
     const { screenshots, consoleErrors, networkIssues, resolvedOptions } =
@@ -33,19 +79,35 @@ async function createTestRun({ name, url, options }) {
       testRunId: id,
       url,
       options,
+      persistToDb: useMongo,
     });
 
     const finishedAt = new Date().toISOString();
-    await TestRun.updateOne(
-      { _id: id },
-      {
-        $set: {
-          status: "completed",
-          finishedAt: new Date(finishedAt),
-          options: resolvedOptions,
-        },
-      }
-    );
+    if (useMongo) {
+      await TestRun.updateOne(
+        { _id: id },
+        {
+          $set: {
+            status: "completed",
+            finishedAt: new Date(finishedAt),
+            options: resolvedOptions,
+          },
+        }
+      );
+    } else {
+      await upsertLocalRun({
+        id,
+        name: finalName,
+        url,
+        status: "completed",
+        createdAt,
+        finishedAt,
+        options: resolvedOptions,
+        screenshots,
+        consoleErrors,
+        networkIssues,
+      });
+    }
 
     return {
       id,
@@ -62,10 +124,26 @@ async function createTestRun({ name, url, options }) {
   } catch (err) {
     const finishedAt = new Date().toISOString();
     const errorMessage = err?.message || "Test failed";
-    await TestRun.updateOne(
-      { _id: id },
-      { $set: { status: "failed", finishedAt: new Date(finishedAt), errorMessage } }
-    );
+    if (useMongo) {
+      await TestRun.updateOne(
+        { _id: id },
+        { $set: { status: "failed", finishedAt: new Date(finishedAt), errorMessage } }
+      );
+    } else {
+      await upsertLocalRun({
+        id,
+        name: finalName,
+        url,
+        status: "failed",
+        createdAt,
+        finishedAt,
+        errorMessage,
+        options: options || null,
+        screenshots: [],
+        consoleErrors: [],
+        networkIssues: [],
+      });
+    }
 
     return {
       id,

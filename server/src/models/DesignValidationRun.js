@@ -10,6 +10,7 @@ const DesignValidationRunSchema = new mongoose.Schema(
     figmaFileKey: { type: String }, // legacy
     figmaNodeId: { type: String },
     summary: { type: Object }, // { matchPercent }
+    analysis: { type: Object }, // OCR / typography / spacing summaries
     aiSummary: { type: Object },
     createdAt: { type: Date, required: true },
   },
@@ -17,4 +18,3 @@ const DesignValidationRunSchema = new mongoose.Schema(
 );
 
 module.exports = mongoose.model("DesignValidationRun", DesignValidationRunSchema);
-

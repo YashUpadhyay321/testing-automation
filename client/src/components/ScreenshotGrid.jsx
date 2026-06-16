@@ -53,6 +53,21 @@ export default function ScreenshotGrid({ screenshots }) {
     el.scrollLeft = 0;
   }, [open, activeId, fitMode]);
 
+  useEffect(() => {
+    if (!safeShots.length) return;
+
+    const preload = safeShots.slice(0, 24);
+    const timer = window.setTimeout(() => {
+      preload.forEach((shot) => {
+        const image = new Image();
+        image.decoding = "async";
+        image.src = `${api.defaults.baseURL}${shot.publicPath}`;
+      });
+    }, 150);
+
+    return () => window.clearTimeout(timer);
+  }, [safeShots]);
+
   function close() {
     setOpen(false);
     setActiveId(null);
@@ -246,9 +261,9 @@ export default function ScreenshotGrid({ screenshots }) {
                   </aside>
 
                   <div className="min-w-0 flex-1">
-                    <div className="relative max-h-[75vh] overflow-hidden rounded-xl bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.06)_1px,transparent_0)] [background-size:16px_16px]">
-                      {fitMode === "fit" ? (
-                        <div className="flex max-h-[75vh] items-center justify-center p-3">
+                        <div className="relative max-h-[82vh] overflow-hidden rounded-xl bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.06)_1px,transparent_0)] [background-size:16px_16px]">
+                          {fitMode === "fit" ? (
+                        <div className="flex max-h-[82vh] items-start justify-center p-3">
                           {isMobileShot ? (
                             <div className="w-full max-w-[430px] px-3">
                               <div className="relative mx-auto w-[350px] rounded-[3.1rem] bg-gradient-to-b from-slate-500 via-slate-800 to-slate-950 p-[6px] shadow-[0_28px_75px_rgba(2,6,23,0.7)] ring-1 ring-white/15">
@@ -282,7 +297,7 @@ export default function ScreenshotGrid({ screenshots }) {
                               </div>
                             </div>
                           ) : (
-                            <div className="w-full max-w-[1100px]">
+                            <div className="w-full max-w-[1320px]">
                               <div className="overflow-hidden rounded-2xl bg-slate-900 shadow-2xl ring-1 ring-white/10">
                                 <div className="flex items-center gap-2 border-b border-white/10 bg-slate-900/70 px-4 py-2">
                                   <div className="flex items-center gap-1.5">
@@ -298,7 +313,7 @@ export default function ScreenshotGrid({ screenshots }) {
                                 </div>
                                 <div
                                   ref={fitScrollRef}
-                                  className="max-h-[70vh] overflow-auto bg-white"
+                                  className="max-h-[76vh] overflow-auto bg-white"
                                 >
                                   <img
                                     className="block w-full bg-white"
@@ -313,7 +328,7 @@ export default function ScreenshotGrid({ screenshots }) {
                           )}
                         </div>
                       ) : (
-                        <div ref={actualScrollRef} className="max-h-[75vh] overflow-auto p-3">
+                        <div ref={actualScrollRef} className="max-h-[82vh] overflow-auto p-3">
                           <img
                             className="block rounded-xl bg-white shadow-2xl"
                             style={{
@@ -397,18 +412,22 @@ export default function ScreenshotGrid({ screenshots }) {
                 </div>
                 <button
                   type="button"
-                  className="block w-full bg-white"
+                  className="block w-full bg-slate-100"
                   title="Open image"
                   onClick={() => {
                     openShot(s.id);
                   }}
                 >
-                  <img
-                    className="block h-64 w-full bg-white object-contain"
-                    src={`${api.defaults.baseURL}${s.publicPath}`}
-                    alt={labelFor(s)}
-                    loading="lazy"
-                  />
+                  <div className="relative h-64 w-full overflow-hidden bg-gradient-to-b from-slate-100 to-slate-50">
+                    <div className="absolute inset-0 animate-pulse bg-[radial-gradient(circle_at_20%_20%,rgba(148,163,184,0.16),transparent_35%),radial-gradient(circle_at_80%_0%,rgba(99,102,241,0.12),transparent_28%)]" />
+                    <img
+                      className="relative z-10 block h-64 w-full bg-transparent object-contain"
+                      src={`${api.defaults.baseURL}${s.publicPath}`}
+                      alt={labelFor(s)}
+                      loading={flat.indexOf(s) < 6 ? "eager" : "lazy"}
+                      decoding="async"
+                    />
+                  </div>
                 </button>
               </div>
             ))}

@@ -34,7 +34,11 @@ async function runAxeAudit({ url, browser = "chromium", viewport = "desktop" }) 
     browser === "firefox" ? firefox : browser === "webkit" ? webkit : chromium;
 
   const b = await browserType.launch({ headless: true });
-  const page = await b.newPage({ viewport: { width: vp.width, height: vp.height } });
+  const context = await b.newContext({
+    viewport: { width: vp.width, height: vp.height },
+    bypassCSP: true,
+  });
+  const page = await context.newPage();
 
   try {
     page.setDefaultNavigationTimeout(75_000);
@@ -57,8 +61,27 @@ async function runAxeAudit({ url, browser = "chromium", viewport = "desktop" }) 
       }
     }
 
-    // Inject axe-core source and run it in the page context
-    await page.addScriptTag({ content: axeCore.source });
+    // Inject axe-core source and run it in the page context.
+    // Some sites require TrustedScript / block script-text injection, so we
+    // fall back to executing the bundled source via Function.
+    try {
+      await page.addScriptTag({ content: axeCore.source, type: "text/javascript" });
+    } catch (injectErr) {
+      try {
+        await page.evaluate((source) => {
+          // eslint-disable-next-line no-new-func
+          const runSource = new Function(source);
+          runSource();
+          return Boolean(window.axe);
+        }, axeCore.source);
+      } catch (fallbackErr) {
+        const e = new Error("Accessibility audit could not inject axe-core into the page.");
+        e.publicMessage = e.message;
+        e.status = 502;
+        e.cause = fallbackErr || injectErr;
+        throw e;
+      }
+    }
     let results;
     try {
       results = await page.evaluate(async () => {
@@ -129,6 +152,7 @@ async function runAxeAudit({ url, browser = "chromium", viewport = "desktop" }) 
     throw err;
   } finally {
     await page.close().catch(() => {});
+    await context.close().catch(() => {});
     await b.close().catch(() => {});
   }
 }

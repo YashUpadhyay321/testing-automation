@@ -15,10 +15,10 @@ const DesignValidationItemSchema = new mongoose.Schema(
     matchPercent: { type: Number, required: true },
     boxes: { type: Array, default: [] },
     issues: { type: Array, default: [] },
+    analysis: { type: Object }, // OCR/text matching details
     createdAt: { type: Date, required: true },
   },
   { versionKey: false }
 );
 
 module.exports = mongoose.model("DesignValidationItem", DesignValidationItemSchema);
-

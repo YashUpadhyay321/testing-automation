@@ -1,9 +1,30 @@
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { startTest } from "../services/api";
-import Loader from "../components/Loader";
 import SectionCard from "../components/SectionCard";
 import { normalizeHttpUrl } from "../utils/normalizeUrl";
+import { saveTestRun } from "../utils/testHistory";
+import { runTemplates } from "../utils/runTemplates";
+
+const loadingSteps = [
+  {
+    title: "Preparing browsers",
+    detail: "Opening the selected browser sessions and viewports.",
+  },
+  {
+    title: "Loading the site",
+    detail: "Waiting for the page to become ready for capture.",
+  },
+  {
+    title: "Capturing screenshots",
+    detail: "Taking responsive screenshots for each selected viewport.",
+  },
+  {
+    title: "Saving the run",
+    detail: "Writing screenshots, issues, and metadata to storage.",
+  },
+];
 
 export default function NewTest() {
   const navigate = useNavigate();
@@ -11,8 +32,8 @@ export default function NewTest() {
 
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [activeRuns, setActiveRuns] = useState([]);
 
   const [browsers, setBrowsers] = useState({
     chromium: false,
@@ -36,11 +57,51 @@ export default function NewTest() {
 
   const [advanced, setAdvanced] = useState({
     slowMs: 2000,
-    requestTimeoutMs: 45_000,
     blockThirdPartyResources: false,
     fullPage: true,
   });
+  const [mode, setMode] = useState("balanced");
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [loadingStage, setLoadingStage] = useState(0);
+  const [showProgressModal, setShowProgressModal] = useState(true);
+
+  function applyMode(nextMode) {
+    setMode(nextMode);
+    if (nextMode === "fast") {
+      setAdvanced({ slowMs: 1200, blockThirdPartyResources: true, fullPage: false });
+      return;
+    }
+    if (nextMode === "accurate") {
+      setAdvanced({ slowMs: 2500, blockThirdPartyResources: false, fullPage: true });
+      return;
+    }
+    setAdvanced({ slowMs: 2000, blockThirdPartyResources: true, fullPage: true });
+  }
+
+  function applyPresetTemplate(template) {
+    if (!template) return;
+    if (template.name) setName(template.name);
+    setBrowsers({
+      chromium: template.browsers.includes("chromium"),
+      firefox: template.browsers.includes("firefox"),
+      webkit: template.browsers.includes("webkit"),
+    });
+    setViewports({
+      mobile: template.viewports.includes("mobile"),
+      tablet: template.viewports.includes("tablet"),
+      desktop: template.viewports.includes("desktop"),
+      "iphone-14": template.viewports.includes("iphone-14"),
+      "iphone-14-pro-max": template.viewports.includes("iphone-14-pro-max"),
+      "pixel-7": template.viewports.includes("pixel-7"),
+      "galaxy-s22": template.viewports.includes("galaxy-s22"),
+      "ipad-10": template.viewports.includes("ipad-10"),
+    });
+    setCustomViewports(Array.isArray(template.customViewports) ? template.customViewports : []);
+    if (template.advanced && typeof template.advanced === "object") {
+      setAdvanced((prev) => ({ ...prev, ...template.advanced }));
+    }
+    setMode(template.mode || "balanced");
+  }
 
   useEffect(() => {
     const template = location.state?.template;
@@ -100,10 +161,50 @@ export default function NewTest() {
     return selectedBrowsers.length * (selectedViewports.length + customViewports.length);
   }, [selectedBrowsers.length, selectedViewports.length, customViewports.length]);
 
+  const pendingRuns = useMemo(
+    () => activeRuns.filter((run) => run.status === "starting" || run.status === "running"),
+    [activeRuns]
+  );
+  const finishedRuns = useMemo(
+    () => activeRuns.filter((run) => run.status === "completed" || run.status === "failed"),
+    [activeRuns]
+  );
+
+  function updateRun(clientId, patch) {
+    setActiveRuns((prev) => prev.map((run) => (run.clientId === clientId ? { ...run, ...patch } : run)));
+  }
+
   async function onSubmit(e) {
     e.preventDefault();
     setError("");
-    setLoading(true);
+    setLoadingStage(0);
+    setShowProgressModal(true);
+
+    const clientId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `run-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const startedAt = new Date().toISOString();
+    const label = `${name?.trim() || normalizeHttpUrl(url) || "New test"} · ${new Date(startedAt).toLocaleTimeString(
+      undefined,
+      {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }
+    )}`;
+
+    setActiveRuns((prev) => [
+      {
+        clientId,
+        label,
+        status: "starting",
+        runId: "",
+        error: "",
+        startedAt,
+      },
+      ...prev,
+    ]);
 
     try {
       const finalUrl = normalizeHttpUrl(url);
@@ -121,18 +222,36 @@ export default function NewTest() {
             })),
           ],
           slowMs: advanced.slowMs,
-          requestTimeoutMs: advanced.requestTimeoutMs,
           blockThirdPartyResources: advanced.blockThirdPartyResources,
           fullPage: advanced.fullPage,
         },
       });
       if (data?.status === "failed") {
+        saveTestRun(data);
+        updateRun(clientId, {
+          status: "failed",
+          runId: data?.id || "",
+          error: data?.error || "Test failed to run.",
+          finishedAt: new Date().toISOString(),
+        });
         setError(data?.error || "Test failed to run. Try again or reduce browsers/viewports.");
         return;
       }
-      navigate("/dashboard", { state: { justCreatedId: data.id } });
+      saveTestRun(data);
+      updateRun(clientId, {
+        status: "completed",
+        runId: data?.id || "",
+        error: "",
+        finishedAt: new Date().toISOString(),
+      });
     } catch (err) {
       const msg = err?.response?.data?.message || err?.message || "Failed to start test";
+      updateRun(clientId, {
+        status: "failed",
+        runId: "",
+        error: msg,
+        finishedAt: new Date().toISOString(),
+      });
       if (String(msg).toLowerCase().includes("timeout")) {
         setError(
           "Test is taking longer than expected. Please try again with fewer browsers/viewports, or wait and refresh Dashboard."
@@ -140,10 +259,28 @@ export default function NewTest() {
       } else {
         setError(msg);
       }
-    } finally {
-      setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (!pendingRuns.length) {
+      setLoadingStage(0);
+      if (activeRuns.length) {
+        setLoadingStage(loadingSteps.length - 1);
+      }
+      return undefined;
+    }
+
+    const timers = loadingSteps.map((_, index) =>
+      window.setTimeout(() => {
+        setLoadingStage(index);
+      }, index * 1200)
+    );
+
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [activeRuns.length, pendingRuns.length]);
 
   function toggleBrowser(key) {
     setBrowsers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -209,20 +346,55 @@ export default function NewTest() {
               className="wtp-btn-primary"
               type="submit"
               disabled={
-                loading ||
                 !url.trim() ||
                 selectedBrowsers.length === 0 ||
                 selectedViewports.length + customViewports.length === 0
               }
             >
-              {loading ? <Loader /> : null}
-              Start Test
+              {activeRuns.length > 0 ? `Running... (${activeRuns.length})` : "Start Test"}
             </button>
           </div>
         </div>
 
-        <fieldset disabled={loading}>
-          <div className="space-y-6">
+        <div className="space-y-6">
+            <SectionCard
+              title="Preset templates"
+              description="One-click setups to get you started faster."
+              className="p-3 sm:p-4"
+            >
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                {runTemplates.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    className="rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
+                    onClick={() => applyPresetTemplate(template)}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900">{template.name}</div>
+                        <div className="mt-1 text-xs leading-5 text-slate-600">{template.description}</div>
+                      </div>
+                      <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-100">
+                        {template.mode || "balanced"}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 ring-1 ring-inset ring-violet-100">
+                        {template.browsers.length} browsers
+                      </span>
+                      <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-100">
+                        {template.viewports.length} viewports
+                      </span>
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-100">
+                        Apply
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </SectionCard>
+
             <SectionCard title="Basics" description="Name the run and provide the URL to test." className="p-3 sm:p-4">
               <div className="grid gap-3 md:grid-cols-2">
                 <div>
@@ -491,43 +663,25 @@ export default function NewTest() {
                 <div className="mt-4 grid gap-3">
                   <div className="grid gap-3 md:grid-cols-2">
                     <div>
-                      <label className="text-xs font-semibold text-slate-700">Slow request threshold (ms)</label>
-                      <input
-                        className="wtp-input"
-                        type="number"
-                        min={20}
-                        step={100}
-                        value={advanced.slowMs}
-                        onChange={(e) => setAdvancedField("slowMs", Number(e.target.value))}
-                      />
+                      <label className="text-xs font-semibold text-slate-700">Run mode</label>
+                      <select
+                        className="wtp-input bg-white"
+                        value={mode}
+                        onChange={(e) => applyMode(e.target.value)}
+                      >
+                        <option value="fast">Fast</option>
+                        <option value="balanced">Balanced</option>
+                        <option value="accurate">Accurate</option>
+                      </select>
                       <p className="mt-1 text-[11px] text-slate-500">
-                        Responses slower than this show up in <span className="font-medium">Network</span>.
+                        Fast reduces waiting. Balanced keeps a good default. Accurate is slower but more complete.
                       </p>
                     </div>
 
-                    <div>
-                      <label className="text-xs font-semibold text-slate-700">Request timeout (ms)</label>
-                      <input
-                        className="wtp-input"
-                        type="number"
-                        min={1000}
-                        step={1000}
-                        value={advanced.requestTimeoutMs}
-                        onChange={(e) => setAdvancedField("requestTimeoutMs", Number(e.target.value))}
-                      />
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        Used for page navigation and waiting before a capture starts.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <div className="flex items-start justify-between gap-3 rounded-xl border p-2.5">
+                    <div className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
                       <div>
                         <div className="text-sm font-semibold leading-5 text-slate-900">Full-page screenshots</div>
-                        <div className="text-[11px] text-slate-600">
-                          Capture the entire page (not just the viewport).
-                        </div>
+                        <div className="text-[11px] text-slate-600">Capture the entire page (not just the viewport).</div>
                       </div>
                       <input
                         type="checkbox"
@@ -535,6 +689,23 @@ export default function NewTest() {
                         checked={advanced.fullPage}
                         onChange={() => setAdvancedField("fullPage", !advanced.fullPage)}
                       />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div>
+                      <label className="text-xs font-semibold text-slate-700">Slow request threshold (ms)</label>
+                      <input
+                        className="wtp-input"
+                        type="number"
+                        min={0}
+                        step={100}
+                        value={advanced.slowMs}
+                        onChange={(e) => setAdvancedField("slowMs", Number(e.target.value))}
+                      />
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Responses slower than this show up in <span className="font-medium">Network</span>.
+                      </p>
                     </div>
 
                     <div className="flex items-start justify-between gap-3 rounded-xl border p-2.5">
@@ -562,9 +733,187 @@ export default function NewTest() {
               </div>
             ) : null}
           </div>
-        </fieldset>
       </form>
+
+      {activeRuns.length > 0 && showProgressModal
+        ? createPortal(
+            <div className="fixed inset-0 z-[260] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
+              <div className="relative w-full max-w-xl overflow-hidden rounded-[28px] border border-slate-200 bg-white/95 p-6 shadow-2xl">
+                <div className="pointer-events-none absolute -right-14 -top-14 h-36 w-36 rounded-full bg-indigo-100/70 blur-3xl" />
+                <div className="pointer-events-none absolute -left-12 -bottom-12 h-32 w-32 rounded-full bg-sky-100/60 blur-3xl" />
+
+                <div className="relative">
+                  <div className="flex items-start gap-4">
+                    <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 shadow-lg">
+                      <div className="absolute inset-0 rounded-2xl bg-white/10 animate-pulse" />
+                      <div className="flex items-end gap-1.5">
+                        <span className="h-3 w-2.5 rounded-full bg-white/90 animate-bounce [animation-delay:-0.18s]" />
+                        <span className="h-5 w-2.5 rounded-full bg-white animate-bounce [animation-delay:-0.08s]" />
+                        <span className="h-4 w-2.5 rounded-full bg-white/90 animate-bounce" />
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-700">
+                        {pendingRuns.length ? "Running test" : "Runs completed"}
+                      </div>
+                      <h3 className="mt-3 text-2xl font-semibold tracking-tight text-slate-900">
+                        {pendingRuns.length ? "We're working on your run" : "All runs are complete"}
+                      </h3>
+                      <p className="mt-1 text-sm leading-6 text-slate-600">
+                        {pendingRuns.length
+                          ? "Capturing screenshots, collecting issues, and saving everything so you can review it right after."
+                          : "Every run has finished. You can open individual results below."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="ml-auto inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm transition hover:bg-slate-50"
+                      onClick={() => setShowProgressModal(false)}
+                    >
+                      Hide
+                    </button>
+                  </div>
+
+                  <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                    <div className="h-2 w-full bg-slate-200">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-500 transition-all duration-500 animate-pulse"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            (((pendingRuns.length ? loadingStage : loadingSteps.length - 1) + 1) / loadingSteps.length) * 100
+                          )}%`,
+                        }}
+                      />
+                    </div>
+
+                    <div className="grid gap-2 p-4">
+                      {loadingSteps.map((step, index) => {
+                        const stage = pendingRuns.length ? loadingStage : loadingSteps.length - 1;
+                        const active = pendingRuns.length && index === stage;
+                        const done = index < stage || !pendingRuns.length;
+
+                        return (
+                          <div
+                            key={step.title}
+                            className={[
+                              "flex items-start gap-3 rounded-xl border px-3 py-2.5 transition duration-300",
+                              done
+                                ? "border-emerald-200 bg-emerald-50/70"
+                                : active
+                                  ? "border-indigo-200 bg-indigo-50"
+                                  : "border-slate-200 bg-white",
+                            ].join(" ")}
+                          >
+                            <div
+                              className={[
+                                "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-all duration-300",
+                                done
+                                  ? "bg-emerald-500 text-white"
+                                  : active
+                                    ? "bg-indigo-600 text-white animate-pulse shadow-[0_0_0_6px_rgba(79,70,229,0.12)]"
+                                    : "bg-slate-200 text-slate-600",
+                              ].join(" ")}
+                            >
+                              {done ? "?" : index + 1}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-slate-900">{step.title}</div>
+                              <div className="text-xs leading-5 text-slate-600">{step.detail}</div>
+                              {active ? (
+                                <div className="mt-2 flex items-center gap-1.5">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-bounce [animation-delay:-0.2s]" />
+                                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-bounce [animation-delay:-0.1s]" />
+                                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-bounce" />
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900">Active runs</div>
+                        <div className="text-xs text-slate-600">
+                          Each submission is tracked separately with its own result link.
+                        </div>
+                      </div>
+                      <span className="rounded-full bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">
+                        {activeRuns.length} total
+                      </span>
+                    </div>
+
+                    <div className="mt-3 space-y-2">
+                      {activeRuns.map((run, index) => {
+                        const tone =
+                          run.status === "completed"
+                            ? "border-emerald-200 bg-emerald-50"
+                            : run.status === "failed"
+                              ? "border-rose-200 bg-rose-50"
+                              : "border-indigo-200 bg-white";
+                        return (
+                          <div key={run.clientId} className={`rounded-xl border px-3 py-2.5 ${tone}`}>
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-slate-900">
+                                  Run {activeRuns.length - index}: {run.label}
+                                </div>
+                                <div className="mt-1 text-xs text-slate-600">
+                                  {run.status === "starting"
+                                    ? "Starting test"
+                                    : run.status === "completed"
+                                      ? "Finished successfully"
+                                      : run.status === "failed" ? `Failed: ${run.error || "Unknown error"}` : "Running test"}
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 flex-col items-end gap-2">
+                                <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 ring-1 ring-inset ring-slate-200">
+                                  {run.status}
+                                </span>
+                                {run.status === "completed" && run.runId ? (
+                                  <Link
+                                    to={`/results/${run.runId}`}
+                                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                                  >
+                                    Open result
+                                  </Link>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
+
+      {activeRuns.length > 0 && !showProgressModal ? (
+        createPortal(
+          <div className="fixed bottom-4 right-4 z-[255]">
+            <button
+              type="button"
+              onClick={() => setShowProgressModal(true)}
+              className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 shadow-lg shadow-indigo-200/40 transition hover:-translate-y-0.5 hover:shadow-xl"
+            >
+              <span className="h-2.5 w-2.5 rounded-full bg-indigo-500 animate-pulse" />
+              Run in progress — show details
+            </button>
+          </div>,
+          document.body
+        )
+      ) : null}
     </div>
   );
 }
+
 

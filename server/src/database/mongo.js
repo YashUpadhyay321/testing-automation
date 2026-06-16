@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const dns = require("dns");
 
 let connected = false;
+let available = false;
 
 function configureDnsFromEnv() {
   // Optional project-scoped DNS override for environments where SRV lookups fail
@@ -24,21 +25,37 @@ function configureDnsFromEnv() {
 }
 
 async function connectMongo() {
-  if (connected) return;
+  if (connected) return true;
 
   const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    throw new Error("Missing MONGODB_URI (MongoDB Atlas connection string)");
+  const enabled = String(process.env.ENABLE_MONGODB || "").toLowerCase();
+  const mongoEnabled = enabled === "1" || enabled === "true" || enabled === "yes";
+
+  if (!uri || !mongoEnabled) {
+    available = false;
+    return false;
   }
 
   configureDnsFromEnv();
 
   // Keep it beginner-friendly + production safe defaults.
-  await mongoose.connect(uri, {
-    serverSelectionTimeoutMS: 15_000,
-  });
-
-  connected = true;
+  try {
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 15_000,
+    });
+    connected = true;
+    available = true;
+    return true;
+  } catch (err) {
+    available = false;
+    // eslint-disable-next-line no-console
+    console.warn("[Mongo] Connection unavailable, falling back to local storage:", err?.message || err);
+    return false;
+  }
 }
 
-module.exports = { connectMongo };
+function isMongoConnected() {
+  return available && mongoose.connection.readyState === 1;
+}
+
+module.exports = { connectMongo, isMongoConnected };

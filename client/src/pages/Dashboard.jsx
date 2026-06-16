@@ -186,7 +186,6 @@ export default function Dashboard() {
       advanced: {
         fullPage: true,
         blockThirdPartyResources: false,
-        requestTimeoutMs: 45_000,
         slowMs: 2_000,
       },
       isCustom: true,
@@ -541,31 +540,33 @@ export default function Dashboard() {
             </Link>
           </div>
 
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
             {recentLoading ? (
               <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-sm text-slate-600 shadow-sm">
                 Loading recent runs...
               </div>
             ) : recentRuns.length ? (
-              recentRuns.map((run) => (
-                <Link
-                  key={run.id}
-                  to={`/results/${run.id}`}
-                  className="flex items-start justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm ring-1 ring-inset ring-slate-100 transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-slate-900">{run.name || "Website test"}</div>
-                    <div className="mt-1 truncate text-xs text-slate-500">{run.url}</div>
-                    <div className="mt-1 text-[11px] text-slate-500">{formatDate(run.createdAt)}</div>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-2">
-                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${statusTone(run.status)}`}>
-                      {run.status || "queued"}
-                    </span>
-                    <span className="text-[11px] text-slate-500">Open result</span>
-                  </div>
-                </Link>
-              ))
+              <div className="space-y-3">
+                {recentRuns.map((run) => (
+                  <Link
+                    key={run.id}
+                    to={`/results/${run.id}`}
+                    className="flex items-start justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm ring-1 ring-inset ring-slate-100 transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-slate-900">{run.name || "Website test"}</div>
+                      <div className="mt-1 truncate text-xs text-slate-500">{run.url}</div>
+                      <div className="mt-1 text-[11px] text-slate-500">{formatDate(run.createdAt)}</div>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-2">
+                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${statusTone(run.status)}`}>
+                        {run.status || "queued"}
+                      </span>
+                      <span className="text-[11px] text-slate-500">Open result</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
             ) : (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-4 text-sm text-slate-600 shadow-sm">
                 No recent runs yet. Start a test and it will appear here.

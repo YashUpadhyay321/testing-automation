@@ -1,4 +1,5 @@
 const express = require("express");
+const fs = require("fs");
 const multer = require("multer");
 const path = require("path");
 const os = require("os");
@@ -10,9 +11,14 @@ const {
 const { getDesignHistory, getDesignRunById } = require("../controllers/designReadController");
 
 const router = express.Router();
+const uploadDir = path.join(os.tmpdir(), "webtestpro_uploads");
+
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
 
 const upload = multer({
-  dest: path.join(os.tmpdir(), "webtestpro_uploads"),
+  dest: uploadDir,
   limits: { fileSize: 15 * 1024 * 1024 }, // 15MB
 });
 

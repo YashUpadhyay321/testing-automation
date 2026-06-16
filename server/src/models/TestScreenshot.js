@@ -9,10 +9,10 @@ const TestScreenshotSchema = new mongoose.Schema(
     width: { type: Number, required: true },
     height: { type: Number, required: true },
     publicPath: { type: String, required: true },
+    thumbnailPublicPath: { type: String, default: null },
     createdAt: { type: Date, required: true },
   },
   { versionKey: false }
 );
 
 module.exports = mongoose.model("TestScreenshot", TestScreenshotSchema);
-

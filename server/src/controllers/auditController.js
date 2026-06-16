@@ -5,6 +5,16 @@ const { runSeoChecks } = require("../services/audits/seoService");
 const AuditRun = require("../models/AuditRun");
 const AuditSuite = require("../models/AuditSuite");
 const { normalizeHttpUrl } = require("../utils/normalizeUrl");
+const { isMongoConnected } = require("../database/mongo");
+const {
+  upsertLocalAuditRun,
+  upsertLocalAuditSuite,
+  getLocalAuditHistory,
+  getLocalAuditById,
+  getLocalSuiteHistory,
+  getLocalSuiteById,
+  deleteLocalSuiteById,
+} = require("../storage/localAuditStore");
 
 function requireValidUrl(url) {
   return normalizeHttpUrl(url);
@@ -24,7 +34,7 @@ async function saveAuditRun({
 }) {
   const id = uuidv4();
   const createdAt = new Date().toISOString();
-  await AuditRun.create({
+  const payload = {
     _id: id,
     type,
     name: name || null,
@@ -37,8 +47,35 @@ async function saveAuditRun({
     summary: summary || {},
     raw: raw || {},
     createdAt: new Date(createdAt),
+  };
+
+  if (isMongoConnected()) {
+    try {
+      await AuditRun.create(payload);
+      return { id, createdAt, persistToDb: true };
+    } catch (err) {
+      // fall through to local storage
+      // eslint-disable-next-line no-console
+      console.warn("[Audit] Mongo save failed, using local fallback:", err?.message || err);
+    }
+  }
+
+  upsertLocalAuditRun({
+    id,
+    type,
+    name: payload.name,
+    url,
+    browser,
+    viewportLabel,
+    width,
+    height,
+    score,
+    summary: payload.summary,
+    raw: payload.raw,
+    createdAt,
   });
-  return { id, createdAt };
+
+  return { id, createdAt, persistToDb: false };
 }
 
 function avg01(values) {
@@ -146,57 +183,64 @@ async function runAuditSuite(req, res, next) {
 
     const suiteId = uuidv4();
     const createdAt = new Date().toISOString();
+    const performancePromise = inc.performance
+      ? (async () => {
+          const result = await runLighthouseAudit({ url: finalUrl });
+          const saved = await saveAuditRun({
+            type: "performance",
+            name,
+            url: finalUrl,
+            browser: "chromium",
+            viewportLabel: "desktop",
+            width: 1440,
+            height: 900,
+            score: result.score,
+            summary: result.summary,
+            raw: result.raw,
+          });
+          return { id: saved.id, createdAt: saved.createdAt, ...result };
+        })()
+      : Promise.resolve(null);
 
-    let performance = null;
-    let seo = null;
-    let accessibility = null;
+    const seoPromise = inc.seo
+      ? (async () => {
+          const result = await runSeoChecks({ url: finalUrl });
+          const saved = await saveAuditRun({
+            type: "seo",
+            name,
+            url: finalUrl,
+            score: result.score,
+            summary: result.summary,
+            raw: result.raw,
+          });
+          return { id: saved.id, createdAt: saved.createdAt, ...result };
+        })()
+      : Promise.resolve(null);
 
-    if (inc.performance) {
-      const result = await runLighthouseAudit({ url: finalUrl });
-      const saved = await saveAuditRun({
-        type: "performance",
-        name,
-        url: finalUrl,
-        browser: "chromium",
-        viewportLabel: "desktop",
-        width: 1440,
-        height: 900,
-        score: result.score,
-        summary: result.summary,
-        raw: result.raw,
-      });
-      performance = { id: saved.id, createdAt: saved.createdAt, ...result };
-    }
+    const accessibilityPromise = inc.accessibility
+      ? (async () => {
+          const result = await runAxeAudit({ url: finalUrl });
+          const saved = await saveAuditRun({
+            type: "accessibility",
+            name,
+            url: finalUrl,
+            browser: result.browser,
+            viewportLabel: result.viewport?.label,
+            width: result.viewport?.width,
+            height: result.viewport?.height,
+            score: result.score,
+            summary: result.summary,
+            raw: result.raw,
+          });
+          return { id: saved.id, createdAt: saved.createdAt, ...result };
+        })()
+      : Promise.resolve(null);
 
-    if (inc.seo) {
-      const result = await runSeoChecks({ url: finalUrl });
-      const saved = await saveAuditRun({
-        type: "seo",
-        name,
-        url: finalUrl,
-        score: result.score,
-        summary: result.summary,
-        raw: result.raw,
-      });
-      seo = { id: saved.id, createdAt: saved.createdAt, ...result };
-    }
-
-    if (inc.accessibility) {
-      const result = await runAxeAudit({ url: finalUrl });
-      const saved = await saveAuditRun({
-        type: "accessibility",
-        name,
-        url: finalUrl,
-        browser: result.browser,
-        viewportLabel: result.viewport?.label,
-        width: result.viewport?.width,
-        height: result.viewport?.height,
-        score: result.score,
-        summary: result.summary,
-        raw: result.raw,
-      });
-      accessibility = { id: saved.id, createdAt: saved.createdAt, ...result };
-    }
+    const [performance, seo, accessibility] = await Promise.all([
+      performancePromise,
+      seoPromise,
+      accessibilityPromise,
+    ]);
 
     const scores = {
       performance: performance?.score ?? null,
@@ -205,7 +249,7 @@ async function runAuditSuite(req, res, next) {
     };
     const averageScore = avg01(Object.values(scores));
 
-    await AuditSuite.create({
+    const suiteRecord = {
       _id: suiteId,
       name: typeof name === "string" ? name.trim() : null,
       url: finalUrl,
@@ -214,7 +258,37 @@ async function runAuditSuite(req, res, next) {
       accessibilityAuditId: accessibility?.id || null,
       summary: { scores, averageScore },
       createdAt: new Date(createdAt),
-    });
+    };
+
+    if (isMongoConnected()) {
+      try {
+        await AuditSuite.create(suiteRecord);
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.warn("[Audit] Mongo suite save failed, using local fallback:", err?.message || err);
+        upsertLocalAuditSuite({
+          id: suiteId,
+          name: suiteRecord.name,
+          url: finalUrl,
+          performanceAuditId: performance?.id || null,
+          seoAuditId: seo?.id || null,
+          accessibilityAuditId: accessibility?.id || null,
+          summary: { scores, averageScore },
+          createdAt,
+        });
+      }
+    } else {
+      upsertLocalAuditSuite({
+        id: suiteId,
+        name: suiteRecord.name,
+        url: finalUrl,
+        performanceAuditId: performance?.id || null,
+        seoAuditId: seo?.id || null,
+        accessibilityAuditId: accessibility?.id || null,
+        summary: { scores, averageScore },
+        createdAt,
+      });
+    }
 
     return res.json({
       id: suiteId,
@@ -238,6 +312,10 @@ async function getAuditSuiteHistory(req, res, next) {
   try {
     const limitRaw = req.query?.limit ? Number(req.query.limit) : 20;
     const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 20;
+
+    if (!isMongoConnected()) {
+      return res.json({ items: getLocalSuiteHistory(limit) });
+    }
 
     const rows = await AuditSuite.find({})
       .sort({ createdAt: -1 })
@@ -267,6 +345,12 @@ async function getAuditSuiteHistory(req, res, next) {
 async function getAuditSuiteById(req, res, next) {
   try {
     const id = req.params?.id;
+    if (!isMongoConnected()) {
+      const localRow = getLocalSuiteById(id);
+      if (!localRow) return res.status(404).json({ message: "Not found" });
+      return res.json(localRow);
+    }
+
     const row = await AuditSuite.findById(id).lean();
     if (!row) return res.status(404).json({ message: "Not found" });
 
@@ -315,6 +399,12 @@ async function getAuditSuiteById(req, res, next) {
 async function deleteAuditSuiteById(req, res, next) {
   try {
     const id = req.params?.id;
+    if (!isMongoConnected()) {
+      const result = deleteLocalSuiteById(id);
+      if (!result.deleted) return res.status(404).json({ message: "Not found" });
+      return res.json({ ok: true, id });
+    }
+
     const row = await AuditSuite.findById(id).lean();
     if (!row) return res.status(404).json({ message: "Not found" });
 
@@ -341,6 +431,10 @@ async function getAuditHistory(req, res, next) {
     const type = req.query?.type ? String(req.query.type) : null;
     const limitRaw = req.query?.limit ? Number(req.query.limit) : 20;
     const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 20;
+
+    if (!isMongoConnected()) {
+      return res.json({ items: getLocalAuditHistory({ type, limit }) });
+    }
 
     const filter = type ? { type } : {};
     const rows = await AuditRun.find(filter)
@@ -371,6 +465,12 @@ async function getAuditHistory(req, res, next) {
 async function getAuditById(req, res, next) {
   try {
     const id = req.params?.id;
+    if (!isMongoConnected()) {
+      const local = getLocalAuditById(id);
+      if (!local) return res.status(404).json({ message: "Not found" });
+      return res.json(local);
+    }
+
     const row = await AuditRun.findById(id).lean();
     if (!row) return res.status(404).json({ message: "Not found" });
 

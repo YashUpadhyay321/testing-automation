@@ -1,0 +1,25 @@
+{
+  "cookies": [
+    {
+      "name": "g_state",
+      "value": "{\"i_l\":0,\"i_ll\":1781248112925,\"i_b\":\"W6FbltX6wZ2bRWoqRPEGsR1f31wugI+cp2YbbfA1wbA\",\"i_e\":{\"enable_itp_optimization\":0},\"i_et\":1781248112925}",
+      "domain": "support.compazio.com",
+      "path": "/",
+      "expires": 1796800112,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": [
+    {
+      "origin": "https://support.compazio.com",
+      "localStorage": [
+        {
+          "name": "auth-storage",
+          "value": "{\"state\":{\"user\":null,\"isAuthenticated\":false},\"version\":0}"
+        }
+      ]
+    }
+  ]
+}

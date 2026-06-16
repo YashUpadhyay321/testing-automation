@@ -11,37 +11,70 @@ export default function LivePreview() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Live Preview</h2>
-          <p className="mt-1 text-sm text-slate-600">Preview any website in common device viewports.</p>
+      <div className="wtp-card-soft overflow-hidden border border-indigo-100/70 bg-gradient-to-r from-white via-white to-indigo-50/40 p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-indigo-700">
+              Live preview
+            </div>
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+                Preview websites in real device frames
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm text-slate-600 sm:text-base">
+                Paste a URL, choose a browser and device preset, and inspect how the site behaves at common screen
+                sizes.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm">
+              Browser switcher
+            </span>
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm">
+              Rotate preview
+            </span>
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm">
+              Open in new tab
+            </span>
+          </div>
         </div>
       </div>
 
-      <SectionCard>
-        <label className="text-sm font-semibold text-slate-900">Website URL</label>
-        <input
-          className="wtp-input"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          onBlur={() => {
-            if (url.trim()) setUrl(normalizeHttpUrl(url));
-          }}
-          placeholder="https://example.com"
-        />
-        <p className="mt-1 text-xs text-slate-500">
-          Tip: you can paste <span className="font-medium">example.com</span> — we’ll add{" "}
-          <span className="font-medium">https://</span> automatically.
-        </p>
-      </SectionCard>
+      <div className="space-y-6">
+        <SectionCard
+          title="Website URL"
+          description="Use a full URL or paste a domain and we’ll add https:// automatically."
+        >
+          <div className="space-y-3">
+            <input
+              className="wtp-input"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onBlur={() => {
+                if (url.trim()) setUrl(normalizeHttpUrl(url));
+              }}
+              placeholder="https://example.com"
+            />
+            <div className="flex flex-wrap gap-2 text-xs text-slate-500">
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                Supports example.com
+              </span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                Auto-adds https://
+              </span>
+            </div>
+          </div>
+        </SectionCard>
 
-      <SectionCard
-        title="Device Preview"
-        description="Some websites block embedding (X-Frame-Options / CSP). If blank, use “Open in new tab”."
-      >
-        <DevicePreviewPanel url={previewUrl} />
-      </SectionCard>
+        <SectionCard
+          title="Device Preview"
+          description="Choose a browser and viewport, then inspect the live page below."
+        >
+          <DevicePreviewPanel url={previewUrl} />
+        </SectionCard>
+      </div>
     </div>
   );
 }
-

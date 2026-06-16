@@ -12,6 +12,7 @@ import DesignReports from "./pages/DesignReports";
 import DesignValidation from "./pages/DesignValidation";
 import PageInsights from "./pages/PageInsights";
 import LivePreview from "./pages/LivePreview";
+import AuthTesting from "./pages/AuthTesting";
 import { useAuth } from "./context/AuthContext";
 
 function RequireAuth({ children }) {
@@ -62,6 +63,7 @@ function App() {
           <Route path="results/:id" element={<ResultsRoute />} />
           <Route path="page-insights" element={<PageInsights />} />
           <Route path="live-preview" element={<LivePreview />} />
+          <Route path="auth-testing" element={<AuthTesting />} />
           <Route path="design-validation" element={<DesignValidation />} />
           <Route path="figma-test" element={<Navigate to="/design-validation" replace />} />
           <Route path="design" element={<Navigate to="/design-validation" replace />} />

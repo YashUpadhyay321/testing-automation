@@ -4,7 +4,7 @@
   "description": "",
   "main": "src/index.js",
   "scripts": {
-    "dev": "nodemon src/index.js",
+    "dev": "nodemon --ignore server.out.log --ignore server.err.log --ignore screenshots --ignore auth-sessions --ignore .data src/index.js",
     "start": "node src/index.js"
   },
   "keywords": [],
@@ -32,6 +32,7 @@
     "pngjs": "^7.0.0",
     "sharp": "^0.34.3",
     "sql.js": "^1.14.1",
+    "tesseract.js": "^7.0.0",
     "uuid": "^14.0.0"
   },
   "devDependencies": {

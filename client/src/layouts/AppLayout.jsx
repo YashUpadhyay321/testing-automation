@@ -6,7 +6,7 @@ import Sidebar from "../components/Sidebar";
 export default function AppLayout() {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const isPageInsights = location.pathname.startsWith("/page-insights");
+  const isFullWidthPage = location.pathname.startsWith("/auth-testing");
 
   const title = useMemo(() => {
     const path = location.pathname;
@@ -18,6 +18,7 @@ export default function AppLayout() {
     if (path.startsWith("/results")) return "Results";
     if (path.startsWith("/page-insights")) return "Page Insights";
     if (path.startsWith("/design-validation")) return "Design Validation";
+    if (path.startsWith("/auth-testing")) return "Auth Testing";
     return "WebTestPro";
   }, [location.pathname]);
 
@@ -30,8 +31,13 @@ export default function AppLayout() {
             title={title}
             onMenu={() => setSidebarOpen((v) => !v)}
           />
-          <main className={`flex-1 ${isPageInsights ? "overflow-hidden" : "overflow-auto"}`}>
-            <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col p-4 sm:p-6">
+          <main className="flex-1 overflow-auto">
+            <div
+              className={[
+                "flex h-full min-h-0 w-full flex-col p-4 sm:p-6",
+                isFullWidthPage ? "" : "mx-auto max-w-6xl",
+              ].join(" ")}
+            >
               <Outlet />
             </div>
           </main>

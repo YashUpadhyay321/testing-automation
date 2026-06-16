@@ -40,6 +40,14 @@ const navItems = [
     match: (pathname) => pathname.startsWith("/live-preview"),
   },
   {
+    key: "auth",
+    to: "/auth-testing",
+    label: "Auth Testing",
+    iconColor: "#8b5cf6",
+    activeColor: "#8b5cf6",
+    match: (pathname) => pathname.startsWith("/auth-testing"),
+  },
+  {
     key: "design",
     to: "/design-validation",
     label: "Design Validation",
@@ -108,6 +116,22 @@ function Icon({ name, color }) {
       <svg {...props}>
         <rect x="4" y="5" width="16" height="11" rx="2" stroke="currentColor" strokeWidth="2" />
         <path d="M10 19h4M12 16v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (name === "auth") {
+    return (
+      <svg {...props}>
+        <path
+          d="M7.5 11V8.75a4.5 4.5 0 0 1 9 0V11"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" strokeWidth="2" />
+        <path d="M12 14.25v2.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );
   }

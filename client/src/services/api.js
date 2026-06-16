@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:5000",
+  baseURL: import.meta.env.VITE_API_BASE_URL || "",
   // Some tests can take > 60s (multi-browser + multiple viewports).
   // Keep this high so the UI doesn't timeout while the backend works.
   timeout: 300_000,
@@ -16,6 +16,26 @@ api.interceptors.request.use((config) => {
 export async function startTest({ name, url, options }) {
   const res = await api.post("/api/test/start", { name, url, options });
   return res.data;
+}
+
+export async function startAuthTest(payload) {
+  try {
+    const res = await api.post("/api/test/auth-start", payload);
+    return res.data;
+  } catch (err) {
+    const status = err?.response?.status;
+    const retryable =
+      !status ||
+      status >= 500 ||
+      String(err?.code || "").toUpperCase() === "ECONNABORTED" ||
+      String(err?.message || "").toLowerCase().includes("connection refused");
+
+    if (!retryable) throw err;
+
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    const res = await api.post("/api/test/auth-start", payload);
+    return res.data;
+  }
 }
 
 export async function getHistory(limit = 20) {

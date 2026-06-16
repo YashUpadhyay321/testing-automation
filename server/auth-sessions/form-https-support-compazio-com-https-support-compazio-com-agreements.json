@@ -1,0 +1,15 @@
+{
+  "cookies": [
+    {
+      "name": "g_state",
+      "value": "{\"i_l\":0,\"i_ll\":1781251809537,\"i_b\":\"YG1NrCFnQ967OYtKOdf9IHpfu7hO1DS3o80rFH+D838\",\"i_e\":{\"enable_itp_optimization\":0},\"i_et\":1781251809537}",
+      "domain": "support.compazio.com",
+      "path": "/",
+      "expires": 1796803809,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": []
+}
